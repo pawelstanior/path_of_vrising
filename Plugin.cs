@@ -16,6 +16,8 @@ public class Plugin : BasePlugin
         // Plugin startup logic
         Log.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} version {MyPluginInfo.PLUGIN_VERSION} is loaded!");
 
+        UI.ExperienceHud.Initialize(Config, Log);
+
         // Harmony patching
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
         _harmony.PatchAll(System.Reflection.Assembly.GetExecutingAssembly());
@@ -26,6 +28,7 @@ public class Plugin : BasePlugin
 
     public override bool Unload()
     {
+        UI.ExperienceHud.Shutdown();
         CommandRegistry.UnregisterAssembly();
         _harmony?.UnpatchSelf();
         return true;

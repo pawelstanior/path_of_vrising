@@ -35,5 +35,68 @@
     <HintPath>$(VRisingPath)/BepInEx/plugins/VampireCommandFramework.dll</HintPath>
     <Private>false</Private>
   </Reference>
-</ItemGroup>
+  <Reference Include="Stunlock.Core">
+    <HintPath>$(VRisingPath)/BepInEx/interop/Stunlock.Core.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="Unity.Collections">
+    <HintPath>$(VRisingPath)/BepInEx/interop/Unity.Collections.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="UnityEngine.CoreModule">
+    <HintPath>$(VRisingPath)/BepInEx/interop/UnityEngine.CoreModule.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="Unity.Entities">
+    <HintPath>$(VRisingPath)/BepInEx/interop/Unity.Entities.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="ProjectM.Shared">
+    <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.Shared.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="ProjectM">
+    <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="ProjectM.CodeGeneration">
+    <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.CodeGeneration.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  <Reference Include="Il2Cppmscorlib">
+    <HintPath>$(VRisingPath)/BepInEx/interop/Il2Cppmscorlib.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="ProjectM.HUD">
+      <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.HUD.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(VRisingPath)/BepInEx/interop/UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(VRisingPath)/BepInEx/interop/UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(VRisingPath)/BepInEx/interop/UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(VRisingPath)/BepInEx/interop/UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(VRisingPath)/BepInEx/interop/Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.Mathematics">
+      <HintPath>$(VRisingPath)/BepInEx/interop/Unity.Mathematics.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <EmbeddedResource Include="Assets/Hud/*.png" LogicalName="PathOfVrising.Assets.Hud.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
