@@ -1,0 +1,53 @@
+# .NET build outputs
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+/publish/
+/dist/
+*.nupkg
+*.snupkg
+
+# IDE local state
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test results and coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# Local game / BepInEx references: never redistribute game assemblies
+/lib/
+/libs/
+/references/
+/BepInEx/
+/interop/
+*.dll
+*.pdb
+*.exe
+
+# Local deployment settings and secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.local.props
+*.local.targets
+*.local.json
+
+# Logs and temporary files
+*.log
+logs/
+*.tmp
+*.bak
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
