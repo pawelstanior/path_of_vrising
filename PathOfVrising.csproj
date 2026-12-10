@@ -59,6 +59,10 @@
     <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.dll</HintPath>
     <Private>false</Private>
   </Reference>
+  <Reference Include="ProjectM.Gameplay.Systems">
+    <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.Gameplay.Systems.dll</HintPath>
+    <Private>false</Private>
+  </Reference>
   <Reference Include="ProjectM.CodeGeneration">
     <HintPath>$(VRisingPath)/BepInEx/interop/ProjectM.CodeGeneration.dll</HintPath>
     <Private>false</Private>

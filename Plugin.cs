@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using VampireCommandFramework;
@@ -16,19 +16,43 @@ public class Plugin : BasePlugin
         // Plugin startup logic
         Log.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} version {MyPluginInfo.PLUGIN_VERSION} is loaded!");
 
-        UI.ExperienceHud.Initialize(Config, Log);
-
-        // Harmony patching
+        // VCF uses this same product-name boundary; solo hosts a separate server process.
+        var isServer = UnityEngine.Application.productName == "VRisingServer";
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
-        _harmony.PatchAll(System.Reflection.Assembly.GetExecutingAssembly());
+        if (isServer)
+        {
+            Progression.ServerProgression.Initialize(Log);
+            PatchDeclared(typeof(Progression.ProgressionServerTickPatch), typeof(ProjectM.ServerBootstrapSystem), "OnUpdate");
+            PatchDeclared(typeof(Progression.ProgressionServerDestroyPatch), typeof(ProjectM.ServerBootstrapSystem), "OnDestroy");
+            PatchDeclared(typeof(Progression.ProgressionWeaponSpawnPatch), typeof(ProjectM.Gameplay.Systems.WeaponLevelSystem_Spawn), "OnUpdate");
+            PatchDeclared(typeof(Progression.ProgressionWeaponDestroyPatch), typeof(ProjectM.Gameplay.Systems.WeaponLevelSystem_Destroy), "OnUpdate");
+            PatchDeclared(typeof(Progression.ProgressionArmorSpawnPatch), typeof(ProjectM.Gameplay.Systems.ArmorLevelSystem_Spawn), "OnUpdate");
+            PatchDeclared(typeof(Progression.ProgressionArmorDestroyPatch), typeof(ProjectM.Gameplay.Systems.ArmorLevelSystem_Destroy), "OnUpdate");
+            CommandRegistry.RegisterAll();
+            Log.LogInfo("Server progression: 7 patches installed; client HUD patches skipped.");
+        }
+        else
+        {
+            UI.ExperienceHud.Initialize(Config, Log);
+            PatchDeclared(typeof(UI.ExperienceHudUpdatePatch), typeof(ProjectM.UI.UIDataSystem), "OnUpdate");
+            PatchDeclared(typeof(UI.ExperienceHudDestroyPatch), typeof(ProjectM.UI.UIDataSystem), "OnDestroy");
+            Log.LogInfo("Client HUD: 2 patches installed; server progression patches and commands skipped.");
+        }
+    }
 
-        // Register all commands in the assembly with VCF
-        CommandRegistry.RegisterAll();
+    void PatchDeclared(System.Type patchType, System.Type targetType, string methodName)
+    {
+        // Do not silently detour a shared ECS base method after a game update.
+        var method = AccessTools.DeclaredMethod(targetType, methodName, System.Type.EmptyTypes);
+        if (method == null || method.DeclaringType != targetType)
+            throw new System.MissingMethodException(targetType.FullName, methodName);
+        _harmony.CreateClassProcessor(patchType).Patch();
     }
 
     public override bool Unload()
     {
         UI.ExperienceHud.Shutdown();
+        Progression.ServerProgression.Shutdown();
         CommandRegistry.UnregisterAssembly();
         _harmony?.UnpatchSelf();
         return true;

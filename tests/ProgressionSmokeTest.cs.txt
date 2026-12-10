@@ -1,0 +1,69 @@
+using System;
+using System.IO;
+using PathOfVrising.Progression;
+
+var root = Path.Combine(AppContext.BaseDirectory, "test-data");
+Directory.CreateDirectory(root);
+int checks = 0;
+void Check(bool ok, string name)
+{
+    if (!ok) throw new Exception("FAIL: " + name);
+    checks++;
+    Console.WriteLine("PASS: " + name);
+}
+void Reject(Action action, string name)
+{
+    bool threw = false;
+    try { action(); } catch { threw = true; }
+    Check(threw, name);
+}
+var saveA = Path.Combine(root, "game-saves", "world-a");
+var saveB = Path.Combine(root, "game-saves", "world-b");
+var a = WorldProgressionPath.Resolve(root, saveA);
+var b = WorldProgressionPath.Resolve(root, saveB);
+Check(a != b, "different worlds have separate paths");
+Check(a == WorldProgressionPath.Resolve(root, saveA + Path.DirectorySeparatorChar), "trailing separator is stable");
+Check(a == WorldProgressionPath.Resolve(root, Path.Combine(saveA, "..", "world-a")), "canonical path is stable");
+Reject(() => WorldProgressionPath.Resolve(root, ""), "empty world path rejected");
+Reject(() => WorldProgressionPath.Resolve(root, "relative/world"), "relative world path rejected");
+Reject(() => WorldProgressionPath.Resolve(root, Path.GetPathRoot(root)!), "filesystem root rejected");
+const string id = "76561198000000001";
+ProgressionService.Initialize(a);
+Check(ProgressionService.GetOrCreate(id).Level == 0, "new player starts at zero");
+ProgressionService.SetLevel(id, 20);
+Check(ProgressionService.GetOrCreate(id).Level == 20, "set updates cached value");
+ProgressionService.Initialize(a);
+Check(ProgressionService.GetOrCreate(id).Level == 20, "level restored after clearing cache");
+ProgressionService.Initialize(b);
+Check(ProgressionService.GetOrCreate(id).Level == 0, "same Steam ID isolated in another world");
+ProgressionService.SetLevel(id, 7);
+ProgressionService.Initialize(a);
+Check(ProgressionService.GetOrCreate(id).Level == 20, "switching back restores original world");
+Reject(() => ProgressionService.SetLevel(id, -1), "negative level rejected");
+Check(ProgressionService.GetOrCreate(id).Level == 20, "rejected write preserves cache");
+Reject(() => ProgressionService.GetOrCreate("../escape"), "path traversal ID rejected");
+Reject(() => ProgressionService.GetOrCreate("+123"), "signed ID rejected");
+Reject(() => ProgressionService.GetOrCreate(" 123"), "whitespace ID rejected");
+// A directory at the temporary filename forces a deterministic write failure.
+var tmp = Path.Combine(a, id + ".json.tmp");
+Directory.CreateDirectory(tmp);
+Reject(() => ProgressionService.SetLevel(id, 99), "disk write failure reported");
+Check(ProgressionService.GetOrCreate(id).Level == 20, "disk failure preserves cached level");
+Directory.Delete(tmp);
+ProgressionService.Initialize(a);
+Check(ProgressionService.GetOrCreate(id).Level == 20, "disk failure preserves persisted level");
+ProgressionService.ResetLevel(id);
+ProgressionService.Initialize(a);
+Check(ProgressionService.GetOrCreate(id).Level == 0, "reset survives reload");
+Check(!File.Exists(Path.Combine(a, id + ".json.tmp")), "successful save leaves no temp file");
+var file = Path.Combine(a, id + ".json");
+File.WriteAllText(file, "not json");
+ProgressionService.Initialize(a);
+Reject(() => ProgressionService.GetOrCreate(id), "corrupt JSON rejected instead of silently resetting");
+Check(File.ReadAllText(file) == "not json", "corrupt file is not overwritten");
+Reject(() => ProgressionStorage.Deserialize("null"), "null save rejected");
+Reject(() => ProgressionStorage.Deserialize("{\"Level\":-1}"), "negative saved level rejected");
+ProgressionService.Shutdown();
+Reject(() => ProgressionService.GetOrCreate(id), "shutdown clears active directory");
+Check(!Directory.Exists(saveA) && !Directory.Exists(saveB), "game save paths were never created or modified");
+Console.WriteLine($"RESULT: {checks} checks passed; no game runtime exercised.");
