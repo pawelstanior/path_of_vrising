@@ -25,6 +25,8 @@ internal static class ServerProgression
     static string _directory, _runtimeSavePath;
     static long _retryAfter, _bootstrapAfter;
     static readonly Dictionary<ulong, long> PlayerRetryAfter = new();
+    static readonly Dictionary<ulong, string> LastProgressSync = new();
+    static readonly HashSet<ulong> ConnectedPlayers = new();
     // Equipment uses floats: every integer through this bound is exactly representable.
     internal const int MaximumLevel = 16777216;
 
@@ -52,6 +54,8 @@ internal static class ServerProgression
         _directory = _runtimeSavePath = null;
         _retryAfter = _bootstrapAfter = 0;
         PlayerRetryAfter.Clear();
+        LastProgressSync.Clear();
+        ConnectedPlayers.Clear();
         ProgressionService.Shutdown();
     }
 
@@ -117,6 +121,7 @@ internal static class ServerProgression
             // Native systems may schedule jobs: finish writers before reading/writing Equipment.
             manager.CompleteAllTrackedJobs();
             var characters = _players.ToEntityArray(Allocator.Temp);
+            var connectedNow = new HashSet<ulong>();
             try
             {
                 for (int i = 0; i < characters.Length; i++)
@@ -131,6 +136,8 @@ internal static class ServerProgression
                     {
                         var progress = ProgressionService.GetOrCreate(user.PlatformId.ToString(CultureInfo.InvariantCulture));
                         Apply(manager, character, progress.Level);
+                        connectedNow.Add(user.PlatformId);
+                        SendProgress(user, progress, !ConnectedPlayers.Contains(user.PlatformId));
                         PlayerRetryAfter.Remove(user.PlatformId);
                     }
                     catch (Exception ex)
@@ -141,6 +148,8 @@ internal static class ServerProgression
                 }
             }
             finally { characters.Dispose(); }
+            ConnectedPlayers.Clear();
+            foreach (var platformId in connectedNow) ConnectedPlayers.Add(platformId);
         }
         catch (Exception ex)
         {
@@ -160,6 +169,45 @@ internal static class ServerProgression
         equipment.WeaponLevel._Value = level;
         equipment.ArmorLevel._Value = equipment.SpellLevel._Value = 0f;
         manager.SetComponentData(character, equipment);
+    }
+
+    static void SendProgress(User user, PlayerProgress progress, bool force = false)
+    {
+        var platformId = user.PlatformId;
+        var payload = progress.Level.ToString(CultureInfo.InvariantCulture) + "|" +
+            progress.Experience.ToString("R", CultureInfo.InvariantCulture);
+        if (!force && LastProgressSync.TryGetValue(platformId, out var previous) && previous == payload) return;
+
+        var message = new FixedString512Bytes("[[POVXP1]]" + payload);
+        ServerChatUtils.SendSystemMessageToClient(_world.EntityManager, user, ref message);
+        LastProgressSync[platformId] = payload;
+    }
+
+    internal static void GrantUnitExperience(World world, Entity character, int mobLevel, double mobMaxHealth, bool isVBlood)
+    {
+        if (!Prepare(world)) throw new InvalidOperationException("Server progression is not ready.");
+        var manager = world.EntityManager;
+        manager.CompleteAllTrackedJobs();
+        if (!manager.Exists(character) || !manager.HasComponent<PlayerCharacter>(character))
+            throw new InvalidOperationException("Killer character is not valid.");
+        var userEntity = manager.GetComponentData<PlayerCharacter>(character).UserEntity;
+        if (!manager.Exists(userEntity) || !manager.HasComponent<User>(userEntity))
+            throw new InvalidOperationException("Killer user is not valid.");
+        var user = manager.GetComponentData<User>(userEntity);
+        if (user.PlatformId == 0 || user.IsBot || !user.IsConnected) return;
+
+        var playerId = user.PlatformId.ToString(CultureInfo.InvariantCulture);
+        var before = ProgressionService.GetOrCreate(playerId);
+        var oldExperience = before.Experience;
+        var oldLevel = before.Level;
+        var reward = XpRewardCalculator.CalculateNormalMobExperience(mobLevel, mobMaxHealth, oldLevel);
+        if (reward <= 0) return;
+
+        var progress = ProgressionService.GrantExperience(playerId, reward);
+        Apply(manager, character, progress.Level);
+        SendProgress(user, progress);
+        var unitType = isVBlood ? "VBlood" : "normal";
+        _log.LogInfo($"XP awarded: player={user.PlatformId}, unitType={unitType}, unitLevel={mobLevel}, unitMaxHealth={mobMaxHealth:F2}, reward={reward:F2}, XP={oldExperience:F2}->{progress.Experience:F2}, level={oldLevel}->{progress.Level}.");
     }
 
     internal static void SetLevel(ChatCommandContext ctx, int level)
@@ -194,6 +242,7 @@ internal static class ServerProgression
             // Save first: a disk error must not grant an unsaved level or alter the cache.
             ProgressionService.SetLevel(user.PlatformId.ToString(CultureInfo.InvariantCulture), level);
             Apply(manager, character, level);
+            SendProgress(user, ProgressionService.GetOrCreate(user.PlatformId.ToString(CultureInfo.InvariantCulture)), true);
             var actual = manager.GetComponentData<Equipment>(character).GetFullLevel();
             if (actual != level) throw new InvalidOperationException($"Equipment reports {actual}, expected {level}.");
             PlayerRetryAfter.Remove(user.PlatformId);

@@ -27,7 +27,11 @@ internal static class ExperienceHud
     static IntPtr _owner;
     static GameObject _root;
     static RectTransform _rect;
-    static TextMeshProUGUI _level;
+    static TextMeshProUGUI _level, _experience;
+    static Image _xpFill;
+    static int _serverLevel;
+    static double _serverExperience;
+    static bool _hasServerProgress;
     static readonly List<Object> _assets = new();
     static float _nextUpdate, _retryAfter;
     static string _lastLevel;
@@ -41,7 +45,7 @@ internal static class ExperienceHud
     internal static void Initialize(ConfigFile config, ManualLogSource log)
     {
         _log = log;
-        _enabled = config.Bind("ExperienceHud", "Enabled", true, "Show the client gear-level HUD. XP is not implemented.");
+        _enabled = config.Bind("ExperienceHud", "Enabled", true, "Show the client level and XP HUD.");
         _size = config.Bind("ExperienceHud", "Size", 210f,
             new ConfigDescription("Square size in the game HUD canvas units.", new AcceptableValueRange<float>(80f, 480f)));
         _offsetX = config.Bind("ExperienceHud", "OffsetX", 80f,
@@ -59,11 +63,24 @@ internal static class ExperienceHud
     {
         _running = false;
         Clear();
+        _hasServerProgress = false;
+    }
+
+    internal static void SetServerProgress(int level, double experience)
+    {
+        if (level < 0 || double.IsNaN(experience) || double.IsInfinity(experience) || experience < 0) return;
+        _serverLevel = level;
+        _serverExperience = experience;
+        _hasServerProgress = true;
     }
 
     internal static void OnWorldDestroyed(UIDataSystem system)
     {
-        if (_owner == system.Pointer) Clear();
+        if (_owner == system.Pointer)
+        {
+            Clear();
+            _hasServerProgress = false;
+        }
     }
 
     internal static void Tick(UIDataSystem system)
@@ -135,13 +152,30 @@ internal static class ExperienceHud
             _nextUpdate = Time.unscaledTime + 0.1f;
             ApplyLayout(parent);
             var gearLevel = system.EntityManager.GetComponentData<Equipment>(character).GetFullLevel();
-            var text = float.IsFinite(gearLevel)
-                ? Mathf.FloorToInt(Mathf.Max(0, gearLevel)).ToString(CultureInfo.InvariantCulture)
-                : "--";
+            var text = _hasServerProgress
+                ? _serverLevel.ToString(CultureInfo.InvariantCulture)
+                : float.IsFinite(gearLevel)
+                    ? Mathf.FloorToInt(Mathf.Max(0, gearLevel)).ToString(CultureInfo.InvariantCulture)
+                    : "--";
             if (text != _lastLevel)
             {
                 _level.text = text;
                 _lastLevel = text;
+            }
+
+            if (_hasServerProgress)
+            {
+                var currentThreshold = PathOfVrising.Progression.XpCurve.GetExperienceForLevel(_serverLevel);
+                var nextThreshold = PathOfVrising.Progression.XpCurve.GetExperienceForLevel(_serverLevel + 1);
+                var needed = Math.Max(1d, nextThreshold - currentThreshold);
+                var earnedThisLevel = Math.Max(0d, _serverExperience - currentThreshold);
+                _xpFill.fillAmount = Mathf.Clamp01((float)(earnedThisLevel / needed));
+                _experience.text = $"{FormatXp(_serverExperience)} / {FormatXp(nextThreshold)} XP";
+            }
+            else
+            {
+                _xpFill.fillAmount = 0f;
+                _experience.text = "-- XP";
             }
         }
         catch (Exception ex)
@@ -180,6 +214,7 @@ internal static class ExperienceHud
         AddLayer("center-background.png");
         AddLayer("xp-track.png");
         var fill = AddLayer("xp-fill.png");
+        _xpFill = fill;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Radial360;
         fill.fillOrigin = (int)Image.Origin360.Top;
@@ -196,6 +231,19 @@ internal static class ExperienceHud
         _level.richText = false;
         _level.enableWordWrapping = false;
         _level.text = "--";
+        var experienceObject = Child("ExperienceText");
+        var experienceRect = experienceObject.GetComponent<RectTransform>();
+        experienceRect.anchorMin = new Vector2(0.08f, 0.12f);
+        experienceRect.anchorMax = new Vector2(0.92f, 0.30f);
+        _experience = experienceObject.AddComponent<TextMeshProUGUI>();
+        _experience.font = template.font;
+        _experience.fontSharedMaterial = template.fontSharedMaterial;
+        _experience.alignment = TextAlignmentOptions.Center;
+        _experience.color = new Color(0.85f, 0.76f, 0.65f, 1f);
+        _experience.raycastTarget = false;
+        _experience.richText = false;
+        _experience.enableWordWrapping = false;
+        _experience.text = "-- XP";
         ApplyLayout(parent);
         _root.SetActive(true);
     }
@@ -237,6 +285,8 @@ internal static class ExperienceHud
         return image;
     }
 
+    static string FormatXp(double value) => Math.Floor(value).ToString("N0", CultureInfo.InvariantCulture);
+
     static float Safe(float value, float fallback) => float.IsFinite(value) ? value : fallback;
 
     static void ApplyLayout(RectTransform parent)
@@ -247,6 +297,7 @@ internal static class ExperienceHud
         float y = Mathf.Clamp(Safe(_offsetY.Value, 24f), 0f, Mathf.Max(0, parent.rect.height - size));
         _rect.anchoredPosition = new Vector2(x, y);
         _level.fontSize = size * 0.25f;
+        _experience.fontSize = size * 0.075f;
     }
 
     static void Clear()
@@ -259,6 +310,8 @@ internal static class ExperienceHud
         _root = null;
         _rect = null;
         _level = null;
+        _experience = null;
+        _xpFill = null;
         // Sprites depend on textures; destroy them first.
         for (int i = _assets.Count - 1; i >= 0; i--)
             if (_assets[i]) Object.Destroy(_assets[i]);

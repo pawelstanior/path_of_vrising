@@ -36,6 +36,13 @@ public static class ProgressionService
         if (!Players.TryGetValue(playerId, out var progress))
         {
             progress = ProgressionStorage.Load(filePath);
+
+            if (progress.Experience == 0 && progress.Level > 0)
+            {
+                progress.Experience = XpCurve.GetExperienceForLevel(progress.Level);
+                ProgressionStorage.Save(filePath, progress);
+            }
+
             Players.Add(playerId, progress);
         }
         return progress;
@@ -48,19 +55,59 @@ public static class ProgressionService
             throw new ArgumentOutOfRangeException(nameof(level), "Poziom nie moze być ujemny");
         }
 
-        var progress = GetOrCreate(playerId);
-        var updatedProgress = new PlayerProgress
-        {
-            Level = level
-        };
-
-        ProgressionStorage.Save(GetSavePath(playerId), updatedProgress);
-        progress.Level = updatedProgress.Level;
+        var experience = XpCurve.GetExperienceForLevel(level);
+        SetExperience(playerId, experience);
     }
+
+    public static PlayerProgress GrantExperience(string playerId, double amount)
+    {
+        if (double.IsNaN(amount) || double.IsInfinity(amount) || amount <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "Przyznawana ilość XP musi być dodatnia i skończona");
+        }
+
+        var progress = GetOrCreate(playerId);
+        var newExperience = progress.Experience + amount;
+
+        SetExperience(playerId, newExperience);
+
+        return progress;
+    }
+
+    public static PlayerProgress GrantNormalMobExperience(string playerId, int mobLevel, double mobMaxHealth)
+    {
+        var progress = GetOrCreate(playerId);
+        var amount = XpRewardCalculator.CalculateNormalMobExperience(mobLevel, mobMaxHealth, progress.Level);
+
+        if (amount <= 0)
+        {
+            return progress;
+        }
+        return GrantExperience(playerId, amount);
+    }    
 
     public static void ResetLevel(string playerId)
     {
         SetLevel(playerId, 0);
+    }
+
+    public static void SetExperience(string playerId, double experience)
+    {
+        if (experience < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(experience), "Doświadczenie nie może być ujemne.");
+        }
+
+        var progress = GetOrCreate(playerId);
+        var updatedProgress = new PlayerProgress
+        {
+            Experience = experience,
+            Level = XpCurve.GetLevel(experience)
+        };
+
+        ProgressionStorage.Save(GetSavePath(playerId), updatedProgress);
+        progress.Experience = updatedProgress.Experience;
+        progress.Level = updatedProgress.Level;
     }
 
     private static string GetSavePath(string playerId)

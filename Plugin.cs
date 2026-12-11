@@ -28,6 +28,7 @@ public class Plugin : BasePlugin
             PatchDeclared(typeof(Progression.ProgressionWeaponDestroyPatch), typeof(ProjectM.Gameplay.Systems.WeaponLevelSystem_Destroy), "OnUpdate");
             PatchDeclared(typeof(Progression.ProgressionArmorSpawnPatch), typeof(ProjectM.Gameplay.Systems.ArmorLevelSystem_Spawn), "OnUpdate");
             PatchDeclared(typeof(Progression.ProgressionArmorDestroyPatch), typeof(ProjectM.Gameplay.Systems.ArmorLevelSystem_Destroy), "OnUpdate");
+            PatchDeclared(typeof(Progression.DeathExperiencePatch), typeof(ProjectM.DeathEventListenerSystem), "OnUpdate");
             CommandRegistry.RegisterAll();
             Log.LogInfo("Server progression: 7 patches installed; client HUD patches skipped.");
         }
@@ -36,7 +37,8 @@ public class Plugin : BasePlugin
             UI.ExperienceHud.Initialize(Config, Log);
             PatchDeclared(typeof(UI.ExperienceHudUpdatePatch), typeof(ProjectM.UI.UIDataSystem), "OnUpdate");
             PatchDeclared(typeof(UI.ExperienceHudDestroyPatch), typeof(ProjectM.UI.UIDataSystem), "OnDestroy");
-            Log.LogInfo("Client HUD: 2 patches installed; server progression patches and commands skipped.");
+            PatchDeclared(typeof(UI.ExperienceSyncPatch), typeof(ProjectM.UI.ClientChatSystem), "OnUpdate");
+            Log.LogInfo("Client HUD: 3 patches installed; level/XP sync receiver active; server patches skipped.");
         }
     }
 
